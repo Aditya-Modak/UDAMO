@@ -1,0 +1,6 @@
+{
+  "name": "UDAMO",
+  "description": "An AI learning platform that teaches you why every step works. Don't just watch. Understand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

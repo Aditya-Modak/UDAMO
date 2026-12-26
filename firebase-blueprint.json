@@ -1,0 +1,154 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Student display preferences stored under their account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "photoURL": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "explanationLevel": { "type": "string", "enum": ["beginner", "standard", "technical", "exam"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "theme", "explanationLevel", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "User Private Info",
+      "description": "Isolated PII document storing the authenticated user's email address.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "StudySession": {
+      "title": "Study Session",
+      "description": "Saved learning activity entry across Question Solver, AI Tutor, Quizzes, or Visual Studio.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["solver", "tutor", "quiz", "visual"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "topic": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "preview": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "mode": { "type": "string", "enum": ["quick", "step_by_step", "basics", "exam_ready"] },
+        "prompt": { "type": "string", "minLength": 0, "maxLength": 20000 },
+        "response": { "type": "string", "minLength": 0, "maxLength": 40000 },
+        "refId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "kind", "title", "topic", "preview", "createdAt", "updatedAt"]
+    },
+    "TutorThread": {
+      "title": "AI Tutor Thread",
+      "description": "Saved multi-turn AI Tutor conversation thread.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "topic": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "messages": { "type": "array", "description": "Bounded up to 100 message maps" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "title", "topic", "messages", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "Quiz Attempt",
+      "description": "Completed quiz with questions, user answers, topic breakdown, and weak concepts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "topic": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "questionType": { "type": "string", "enum": ["mcq", "true_false", "fill_blank", "short_answer", "mixed"] },
+        "questions": { "type": "array", "description": "Bounded up to 20 question maps" },
+        "submissions": { "type": "array", "description": "Bounded up to 20 submission maps" },
+        "scorePercent": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "totalCount": { "type": "number" },
+        "weakConcepts": { "type": "array", "description": "Bounded up to 20 weak topic strings" },
+        "topicBreakdown": { "type": "array", "description": "Bounded up to 20 topic breakdown maps" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "title", "topic", "difficulty", "questionType", "questions", "submissions", "scorePercent", "correctCount", "totalCount", "weakConcepts", "topicBreakdown", "createdAt", "updatedAt"]
+    },
+    "DiagramSpec": {
+      "title": "Visual Studio Diagram",
+      "description": "Validated structured diagram specification for SVG rendering.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "concept": { "type": "string", "minLength": 0, "maxLength": 320 },
+        "type": { "type": "string", "enum": ["flowchart", "mindmap", "timeline", "algorithm"] },
+        "summary": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "nodes": { "type": "array", "description": "Bounded up to 24 diagram nodes" },
+        "edges": { "type": "array", "description": "Bounded up to 60 diagram edges" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "title", "concept", "type", "summary", "nodes", "edges", "createdAt", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "Contact Message",
+      "description": "Public contact form submission readable only by the verified UDAMO admin account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 254 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "enum": ["web"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "phone", "reason", "message", "source", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-student settings and display profile."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII document (docId = info)."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "Per-student saved study sessions."
+    },
+    "/users/{userId}/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/TutorThread" },
+      "description": "Per-student AI Tutor conversation threads."
+    },
+    "/users/{userId}/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Per-student completed quiz attempts."
+    },
+    "/users/{userId}/diagrams/{diagramId}": {
+      "schema": { "$ref": "#/entities/DiagramSpec" },
+      "description": "Per-student Visual Studio diagram specifications."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Create-only public contact messages; read restricted to verified UDAMO admin email."
+    }
+  }
+}

@@ -1,0 +1,359 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(data, field, minLen, maxLen) {
+      return data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'theme', 'explanationLevel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'photoURL', 'theme', 'explanationLevel', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidString(data, 'displayName', 0, 120)
+        && isValidOptionalString(data, 'photoURL', 500)
+        && (data.theme in ['light', 'dark'])
+        && (data.explanationLevel in ['beginner', 'standard', 'technical', 'exam'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidString(data, 'email', 3, 254)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data, userId, sessionId) {
+      return data.keys().hasAll(['ownerId', 'id', 'kind', 'title', 'topic', 'preview', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'kind', 'title', 'topic', 'preview', 'mode', 'prompt', 'response', 'refId', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.id == sessionId
+        && isValidId(data.ownerId)
+        && isValidId(data.id)
+        && (data.kind in ['solver', 'tutor', 'quiz', 'visual', 'lesson'])
+        && isValidString(data, 'title', 1, 200)
+        && isValidString(data, 'topic', 0, 160)
+        && isValidString(data, 'preview', 0, 400)
+        && (!('mode' in data) || (data.mode in ['quick', 'step_by_step', 'basics', 'exam_ready']))
+        && isValidOptionalString(data, 'prompt', 20000)
+        && isValidOptionalString(data, 'response', 40000)
+        && isValidOptionalString(data, 'refId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThread(data, userId, threadId) {
+      return data.keys().hasAll(['ownerId', 'id', 'title', 'topic', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'title', 'topic', 'messages', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.id == threadId
+        && isValidId(data.ownerId)
+        && isValidId(data.id)
+        && isValidString(data, 'title', 1, 200)
+        && isValidString(data, 'topic', 0, 160)
+        && data.messages is list
+        && data.messages.size() <= 100
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuiz(data, userId, quizId) {
+      return data.keys().hasAll(['ownerId', 'id', 'title', 'topic', 'difficulty', 'questionType', 'questions', 'submissions', 'scorePercent', 'correctCount', 'totalCount', 'weakConcepts', 'topicBreakdown', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'title', 'topic', 'difficulty', 'questionType', 'questions', 'submissions', 'scorePercent', 'correctCount', 'totalCount', 'weakConcepts', 'topicBreakdown', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.id == quizId
+        && isValidId(data.ownerId)
+        && isValidId(data.id)
+        && isValidString(data, 'title', 1, 200)
+        && isValidString(data, 'topic', 0, 200)
+        && (data.difficulty in ['easy', 'medium', 'hard'])
+        && (data.questionType in ['mcq', 'true_false', 'fill_blank', 'short_answer', 'mixed'])
+        && data.questions is list
+        && data.questions.size() >= 1
+        && data.questions.size() <= 20
+        && data.questions[0] is map
+        && data.submissions is list
+        && data.submissions.size() <= 20
+        && (data.submissions.size() == 0 || data.submissions[0] is map)
+        && data.scorePercent is number
+        && data.scorePercent >= 0
+        && data.scorePercent <= 100
+        && data.correctCount is number
+        && data.correctCount >= 0
+        && data.totalCount is number
+        && data.totalCount >= 1
+        && data.weakConcepts is list
+        && data.weakConcepts.size() <= 20
+        && (data.weakConcepts.size() == 0 || data.weakConcepts[0] is string)
+        && data.topicBreakdown is list
+        && data.topicBreakdown.size() <= 20
+        && (data.topicBreakdown.size() == 0 || data.topicBreakdown[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiagram(data, userId, diagramId) {
+      return data.keys().hasAll(['ownerId', 'id', 'title', 'concept', 'type', 'summary', 'nodes', 'edges', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'title', 'concept', 'type', 'summary', 'nodes', 'edges', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.id == diagramId
+        && isValidId(data.ownerId)
+        && isValidId(data.id)
+        && isValidString(data, 'title', 1, 200)
+        && isValidString(data, 'concept', 0, 320)
+        && (data.type in ['flowchart', 'mindmap', 'timeline', 'algorithm'])
+        && isValidString(data, 'summary', 0, 1000)
+        && data.nodes is list
+        && data.nodes.size() >= 2
+        && data.nodes.size() <= 24
+        && data.nodes[0] is map
+        && data.edges is list
+        && data.edges.size() <= 60
+        && (data.edges.size() == 0 || data.edges[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLesson(data, userId, lessonId) {
+      return data.keys().hasAll(['ownerId', 'id', 'title', 'sourceKind', 'sourceLabel', 'overview', 'estimatedMinutes', 'chunkCount', 'totalCharsProcessed', 'concepts', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'title', 'sourceKind', 'sourceLabel', 'sourceUrl', 'overview', 'estimatedMinutes', 'chunkCount', 'totalCharsProcessed', 'concepts', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.id == lessonId
+        && isValidId(data.ownerId)
+        && isValidId(data.id)
+        && isValidString(data, 'title', 1, 200)
+        && (data.sourceKind in ['youtube', 'document', 'topic'])
+        && isValidString(data, 'sourceLabel', 0, 200)
+        && isValidOptionalString(data, 'sourceUrl', 500)
+        && isValidString(data, 'overview', 0, 1200)
+        && data.estimatedMinutes is number
+        && data.estimatedMinutes >= 1
+        && data.estimatedMinutes <= 180
+        && data.chunkCount is number
+        && data.chunkCount >= 1
+        && data.chunkCount <= 100
+        && data.totalCharsProcessed is number
+        && data.totalCharsProcessed >= 0
+        && data.concepts is list
+        && data.concepts.size() >= 1
+        && data.concepts.size() <= 12
+        && data.concepts[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data, messageId) {
+      return data.keys().hasAll(['id', 'name', 'email', 'phone', 'reason', 'message', 'source', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'email', 'phone', 'reason', 'message', 'userId', 'source', 'createdAt'])
+        && data.id == messageId
+        && isValidId(data.id)
+        && isValidString(data, 'name', 2, 120)
+        && isValidString(data, 'email', 5, 254)
+        && isValidString(data, 'phone', 7, 24)
+        && isValidString(data, 'reason', 1, 80)
+        && isValidString(data, 'message', 10, 2000)
+        && data.source == 'web'
+        && (!('userId' in data) || (isSignedIn() && data.userId == request.auth.uid && isValidId(data.userId)))
+        && data.createdAt == request.time;
+    }
+
+    function isContactAdmin() {
+      return isVerified() && request.auth.token.email == 'adimodak2023@gmail.com';
+    }
+
+    // Per-user profile & preferences
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'theme', 'explanationLevel', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Isolated PII document (email)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'info';
+      }
+
+      // Study sessions
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidSession(incoming(), userId, sessionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'title', 'topic', 'preview', 'mode', 'prompt', 'response', 'refId', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      }
+
+      // AI Tutor threads
+      match /threads/{threadId} {
+        allow get: if isValidId(userId) && isValidId(threadId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(threadId)
+          && isValidThread(incoming(), userId, threadId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(threadId)
+          && isValidThread(incoming(), userId, threadId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'messages', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(threadId);
+      }
+
+      // Quiz attempts
+      match /quizzes/{quizId} {
+        allow get: if isValidId(userId) && isValidId(quizId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(quizId)
+          && isValidQuiz(incoming(), userId, quizId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(quizId);
+      }
+
+      // Visual Studio diagrams
+      match /diagrams/{diagramId} {
+        allow get: if isValidId(userId) && isValidId(diagramId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(diagramId)
+          && isValidDiagram(incoming(), userId, diagramId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(diagramId)
+          && isValidDiagram(incoming(), userId, diagramId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'concept', 'type', 'summary', 'nodes', 'edges', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(diagramId);
+      }
+
+      // Structured Learn Studio modules
+      match /lessons/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && isValidLesson(incoming(), userId, lessonId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && isValidLesson(incoming(), userId, lessonId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'overview', 'concepts', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId);
+      }
+    }
+
+    // Public Contact Us inbox (create-only for visitors; read-only for verified team admin)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isContactAdmin();
+      allow list: if isContactAdmin();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming(), messageId);
+      allow update, delete: if false;
+    }
+  }
+}

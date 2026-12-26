@@ -1,0 +1,206 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  UDAMO Color System — Defined once as CSS variables.
+  All components reference only these variables.
+  Palette: Calm, nature-inspired Warm Ivory, Deep Forest Green, Sage, Soft Mint, Charcoal, Muted Olive, Soft Gold.
+  Note: Muted Olive (--ud-olive) is reserved for large text (>=18px or bold >=14px), decorative strokes, and icons —
+  small body secondary text uses --ud-text-muted for guaranteed WCAG AA (>=4.5:1) contrast.
+*/
+:root {
+  --ud-bg: #F7F6EF;
+  --ud-surface: #FFFFFF;
+  --ud-surface-muted: #EFECE2;
+  --ud-primary: #234638;
+  --ud-primary-hover: #1A362B;
+  --ud-primary-fg: #F7F6EF;
+  --ud-secondary: #A8BDA5;
+  --ud-secondary-hover: #96AF92;
+  --ud-secondary-fg: #1F3229;
+  --ud-highlight: #DCE9DC;
+  --ud-highlight-fg: #234638;
+  --ud-text: #26332C;
+  --ud-text-muted: #4C5A4C;
+  --ud-olive: #78866B;
+  --ud-gold: #C6A96B;
+  --ud-gold-text: #7A6028;
+  --ud-gold-bg: #F6F0E1;
+  --ud-border: #DCD9CE;
+  --ud-border-strong: #C4C1B4;
+  --ud-danger: #9B3B2E;
+  --ud-danger-bg: #F9ECE9;
+  --ud-danger-border: #E2BEB7;
+  --ud-shadow: 0 1px 2px rgba(35, 70, 56, 0.05);
+  --ud-shadow-elevated: 0 8px 24px rgba(35, 70, 56, 0.08);
+  --ud-radius: 12px;
+  --ud-radius-sm: 8px;
+  --ud-font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+  --ud-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark {
+  --ud-bg: #121B17;
+  --ud-surface: #1C2B23;
+  --ud-surface-muted: #16231C;
+  --ud-primary: #A8BDA5;
+  --ud-primary-hover: #C0D3BD;
+  --ud-primary-fg: #121B17;
+  --ud-secondary: #2F473A;
+  --ud-secondary-hover: #3B5949;
+  --ud-secondary-fg: #F7F6EF;
+  --ud-highlight: #24382D;
+  --ud-highlight-fg: #DCE9DC;
+  --ud-text: #F7F6EF;
+  --ud-text-muted: #A4B4A2;
+  --ud-olive: #91A18F;
+  --ud-gold: #C6A96B;
+  --ud-gold-text: #E2C88D;
+  --ud-gold-bg: #2C2618;
+  --ud-border: #2B3F34;
+  --ud-border-strong: #3E5749;
+  --ud-danger: #E69285;
+  --ud-danger-bg: #321E1B;
+  --ud-danger-border: #5E342E;
+  --ud-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --ud-shadow-elevated: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+@layer base {
+  html {
+    background-color: var(--ud-bg);
+    color: var(--ud-text);
+    font-family: var(--ud-font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--ud-bg);
+    color: var(--ud-text);
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--ud-primary);
+    outline-offset: 2px;
+  }
+
+  code, pre, kbd {
+    font-family: var(--ud-font-mono);
+  }
+}
+
+.ud-card {
+  background-color: var(--ud-surface);
+  border: 1px solid var(--ud-border);
+  border-radius: var(--ud-radius);
+  box-shadow: var(--ud-shadow);
+}
+
+.ud-input {
+  background-color: var(--ud-surface);
+  border: 1px solid var(--ud-border);
+  border-radius: var(--ud-radius-sm);
+  color: var(--ud-text);
+  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ud-input::placeholder {
+  color: var(--ud-text-muted);
+  opacity: 0.85;
+}
+
+.ud-input:hover:not(:disabled) {
+  border-color: var(--ud-border-strong);
+}
+
+.ud-input:focus {
+  border-color: var(--ud-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ud-primary) 22%, transparent);
+}
+
+.ud-btn-primary {
+  background-color: var(--ud-primary);
+  color: var(--ud-primary-fg);
+  border-radius: var(--ud-radius-sm);
+  font-weight: 600;
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+}
+
+.ud-btn-primary:hover:not(:disabled) {
+  background-color: var(--ud-primary-hover);
+}
+
+.ud-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.ud-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ud-btn-secondary {
+  background-color: var(--ud-surface);
+  color: var(--ud-text);
+  border: 1px solid var(--ud-border);
+  border-radius: var(--ud-radius-sm);
+  font-weight: 600;
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ud-btn-secondary:hover:not(:disabled) {
+  background-color: var(--ud-highlight);
+  border-color: var(--ud-secondary);
+  color: var(--ud-highlight-fg);
+}
+
+.ud-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ud-btn-ghost {
+  color: var(--ud-text-muted);
+  border-radius: var(--ud-radius-sm);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ud-btn-ghost:hover:not(:disabled) {
+  background-color: var(--ud-surface-muted);
+  color: var(--ud-text);
+}
+
+.ud-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.ud-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ud-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--ud-border-strong);
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
