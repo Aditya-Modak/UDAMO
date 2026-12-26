@@ -36,7 +36,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     id: 'udit-jaiswal',
     name: 'Udit Jaiswal',
     role: 'Co-Creator · UDAMO',
-    photoUrl: '/assets/aistudio/udit-jaiswal-clean.jpg',
-    photoAlt: 'Udit Jaiswal wearing a striped shirt',
+    photoUrl: '/assets/aistudio/udit-jaiswal-v2.jpg',
+    photoAlt: 'Udit Jaiswal smiling in a light striped shirt',
   },
 ];
