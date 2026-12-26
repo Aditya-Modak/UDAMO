@@ -3,8 +3,9 @@
  * Both the Express server and client UI metadata import from this file.
  */
 export const AI_CONFIG = {
-  model: 'gemini-helium',
-  displayName: 'Gemini Helium',
+  model: 'gemini-3.5-flash-lite',
+  fallbackModel: 'gemini-helium',
+  displayName: 'Gemini 3.5 Flash Lite',
   maxTextCharsPerBatch: 6500,
   batchOverlapChars: 250,
   maxAttachmentBytes: 8 * 1024 * 1024, // 8 MB decoded attachment cap

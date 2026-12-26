@@ -132,7 +132,204 @@ function initSse(res: Response): void {
 }
 
 function writeSseEvent(res: Response, event: string, data: unknown): void {
-  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  if (!res.writableEnded) {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  }
+}
+
+function extractInteractionText(interaction: unknown): string {
+  if (!interaction || typeof interaction !== 'object') return '';
+  const obj = interaction as {
+    output_text?: unknown;
+    steps?: unknown;
+  };
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text;
+  }
+  if (Array.isArray(obj.steps)) {
+    const chunks: string[] = [];
+    for (let i = obj.steps.length - 1; i >= 0; i--) {
+      const step = obj.steps[i] as {
+        type?: unknown;
+        text?: unknown;
+        content?: unknown;
+      };
+      if (!step || typeof step !== 'object') continue;
+      if (step.type !== 'model_output') {
+        if (chunks.length > 0) break;
+        continue;
+      }
+      if (typeof step.text === 'string' && step.text) {
+        chunks.unshift(step.text);
+      } else if (Array.isArray(step.content)) {
+        const blockText = step.content
+          .filter(
+            (c): c is { type?: string; text?: string } =>
+              Boolean(c) && typeof c === 'object' && (c as { type?: string }).type === 'text'
+          )
+          .map((c) => (typeof c.text === 'string' ? c.text : ''))
+          .join('');
+        if (blockText) chunks.unshift(blockText);
+      }
+    }
+    return chunks.join('');
+  }
+  return '';
+}
+
+async function createJsonTextWithFallback(
+  ai: GoogleGenAI,
+  params: Parameters<GoogleGenAI['interactions']['create']>[0]
+): Promise<string> {
+  const primary = await ai.interactions.create({
+    ...params,
+    model: AI_CONFIG.model,
+    stream: false,
+    store: false,
+  });
+  const primaryText = extractInteractionText(primary);
+  if (primaryText.trim()) return primaryText;
+
+  if (AI_CONFIG.fallbackModel && AI_CONFIG.fallbackModel !== AI_CONFIG.model) {
+    console.warn(`[UDAMO] Primary model (${AI_CONFIG.model}) returned empty JSON output; retrying with ${AI_CONFIG.fallbackModel}.`);
+    const fallback = await ai.interactions.create({
+      ...params,
+      model: AI_CONFIG.fallbackModel,
+      stream: false,
+      store: false,
+    });
+    return extractInteractionText(fallback);
+  }
+  return '';
+}
+
+async function streamInteractionToSse(
+  ai: GoogleGenAI,
+  res: Response,
+  params: {
+    input: Parameters<GoogleGenAI['interactions']['create']>[0]['input'];
+    system_instruction: string;
+    thinking_level: 'low' | 'medium';
+    routeLabel: string;
+  }
+): Promise<void> {
+  initSse(res);
+  let aborted = false;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      aborted = true;
+    }
+  });
+
+  // Send periodic SSE comment pings so reverse proxies (Render, Cloudflare) never drop idle streams.
+  const keepAlive = setInterval(() => {
+    if (!res.writableEnded && !aborted) {
+      res.write(': keep-alive\n\n');
+    }
+  }, 4000);
+
+  let emittedChars = 0;
+  let completedFallbackText = '';
+  let streamError: string | null = null;
+
+  try {
+    const stream = await ai.interactions.create({
+      model: AI_CONFIG.model,
+      input: params.input,
+      system_instruction: params.system_instruction,
+      generation_config: {
+        thinking_level: params.thinking_level,
+      },
+      stream: true,
+      store: false,
+    });
+
+    for await (const rawEvent of stream) {
+      if (aborted) break;
+      const ev = rawEvent as {
+        event_type?: string;
+        delta?: { type?: string; text?: string };
+        interaction?: unknown;
+        error?: { message?: string };
+        status?: string;
+      };
+
+      if (ev.event_type === 'step.delta' && ev.delta?.type === 'text' && ev.delta.text) {
+        emittedChars += ev.delta.text.length;
+        writeSseEvent(res, 'delta', { text: ev.delta.text });
+      } else if (ev.event_type === 'interaction.completed') {
+        const finalText = extractInteractionText(ev.interaction);
+        if (finalText.trim()) {
+          completedFallbackText = finalText;
+        }
+      } else if (
+        ev.event_type === 'error' ||
+        ev.event_type === 'interaction.failed' ||
+        (ev.event_type === 'interaction.status_update' && ev.status === 'failed')
+      ) {
+        streamError =
+          typeof ev.error?.message === 'string' && ev.error.message.trim()
+            ? ev.error.message.trim()
+            : 'The model stopped unexpectedly while generating.';
+      }
+    }
+
+    if (!aborted && emittedChars === 0 && completedFallbackText.trim()) {
+      emittedChars += completedFallbackText.length;
+      writeSseEvent(res, 'delta', { text: completedFallbackText });
+    }
+
+    if (!aborted && emittedChars === 0) {
+      if (streamError) {
+        console.warn(`[UDAMO] ${params.routeLabel} stream error on ${AI_CONFIG.model}: ${streamError}`);
+      } else {
+        console.warn(`[UDAMO] ${params.routeLabel} returned 0 text chars on ${AI_CONFIG.model}; retrying with fallback.`);
+      }
+
+      if (AI_CONFIG.fallbackModel && AI_CONFIG.fallbackModel !== AI_CONFIG.model) {
+        try {
+          const fallback = await ai.interactions.create({
+            model: AI_CONFIG.fallbackModel,
+            input: params.input,
+            system_instruction: params.system_instruction,
+            generation_config: {
+              thinking_level: 'low',
+            },
+            stream: false,
+            store: false,
+          });
+          const fallbackText = extractInteractionText(fallback);
+          if (!aborted && fallbackText.trim()) {
+            emittedChars += fallbackText.length;
+            writeSseEvent(res, 'delta', { text: fallbackText });
+          }
+        } catch (fallbackErr) {
+          console.error(`[UDAMO] ${params.routeLabel} fallback (${AI_CONFIG.fallbackModel}) failed:`, fallbackErr);
+          if (!streamError) {
+            streamError = formatErrorPayload(fallbackErr).message;
+          }
+        }
+      }
+    }
+
+    if (!res.writableEnded && !aborted) {
+      if (emittedChars === 0) {
+        writeSseEvent(res, 'error', {
+          code: 'EMPTY_RESPONSE',
+          message:
+            streamError || 'The model returned an empty response. Please try again.',
+        });
+      } else {
+        writeSseEvent(res, 'done', { ok: true });
+      }
+      res.end();
+    }
+  } finally {
+    clearInterval(keepAlive);
+    if (!res.writableEnded && aborted) {
+      res.end();
+    }
+  }
 }
 
 function levelInstruction(level: ExplanationLevel): string {
@@ -390,38 +587,12 @@ Adaptive format rules:
     }
     input.push({ type: 'text', text: combinedText });
 
-    initSse(res);
-    let aborted = false;
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        aborted = true;
-      }
-    });
-
-    const stream = await ai.interactions.create({
-      model: AI_CONFIG.model,
+    await streamInteractionToSse(ai, res, {
       input,
       system_instruction: systemInstruction,
-      generation_config: {
-        thinking_level: mode === 'exam_ready' ? 'medium' : 'low',
-      },
-      stream: true,
-      store: false,
+      thinking_level: mode === 'exam_ready' ? 'medium' : 'low',
+      routeLabel: '/api/ai/solve',
     });
-
-    for await (const event of stream) {
-      if (aborted) break;
-      if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
-        writeSseEvent(res, 'delta', { text: event.delta.text });
-      }
-    }
-
-    if (!res.writableEnded) {
-      if (!aborted) {
-        writeSseEvent(res, 'done', { ok: true });
-      }
-      res.end();
-    }
   } catch (error) {
     const mapped = formatErrorPayload(error);
     if (!res.headersSent) {
@@ -481,7 +652,7 @@ If any question or diagram/symbol is blurred, cut off, missing values, or unread
 ${textChunk ? `\nSource text:\n${textChunk}` : ''}`,
     });
 
-    const interaction = await ai.interactions.create({
+    const rawOutput = await createJsonTextWithFallback(ai, {
       model: AI_CONFIG.model,
       input,
       system_instruction:
@@ -523,7 +694,7 @@ ${textChunk ? `\nSource text:\n${textChunk}` : ''}`,
       },
     });
 
-    const parsed = parseSafeJson(interaction.output_text ?? '');
+    const parsed = parseSafeJson(rawOutput);
     const validated = validatePaperExtraction(parsed);
     res.json(validated);
   } catch (error) {
@@ -610,38 +781,12 @@ Rule: Never repeat an earlier explanation verbatim. Always explain WHY steps and
 No raw HTML. Use clean Markdown. No emojis.
 Explanation level: ${levelInstruction(level)}${action ? `\nSpecial instruction for this turn: ${actionDirective[action]}` : ''}`;
 
-    initSse(res);
-    let aborted = false;
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        aborted = true;
-      }
-    });
-
-    const stream = await ai.interactions.create({
-      model: AI_CONFIG.model,
+    await streamInteractionToSse(ai, res, {
       input: `Conversation so far:\n\n${transcript}\n\nRespond as UDAMO Tutor to the student's latest message. Build directly on context without repeating previous explanations.`,
       system_instruction: systemInstruction,
-      generation_config: {
-        thinking_level: 'low',
-      },
-      stream: true,
-      store: false,
+      thinking_level: 'low',
+      routeLabel: '/api/ai/tutor',
     });
-
-    for await (const event of stream) {
-      if (aborted) break;
-      if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
-        writeSseEvent(res, 'delta', { text: event.delta.text });
-      }
-    }
-
-    if (!res.writableEnded) {
-      if (!aborted) {
-        writeSseEvent(res, 'done', { ok: true });
-      }
-      res.end();
-    }
   } catch (error) {
     const mapped = formatErrorPayload(error);
     if (!res.headersSent) {
@@ -718,7 +863,7 @@ Requirements:
 - Every question must include a teaching "explanation" that explains WHY the answer is correct.
 ${material ? `\nStudy material:\n${material}` : ''}`;
 
-    const interaction = await ai.interactions.create({
+    const rawOutput = await createJsonTextWithFallback(ai, {
       model: AI_CONFIG.model,
       input: prompt,
       system_instruction:
@@ -760,7 +905,7 @@ ${material ? `\nStudy material:\n${material}` : ''}`;
       },
     });
 
-    const parsed = parseSafeJson(interaction.output_text ?? '');
+    const parsed = parseSafeJson(rawOutput);
     const validated = validateQuizPayload(parsed);
     res.json(validated);
   } catch (error) {
@@ -816,7 +961,7 @@ app.post('/api/ai/grade-short', async (req: Request, res: Response) => {
       sanitized.push({ questionId, prompt, correctAnswer, userAnswer });
     }
 
-    const interaction = await ai.interactions.create({
+    const rawOutput = await createJsonTextWithFallback(ai, {
       model: AI_CONFIG.model,
       input: `Grade these short-answer responses fairly based on conceptual accuracy, not exact phrasing. Return a score from 0 to 1 (0, 0.5, or 1), boolean isCorrect (true if score >= 0.7), and brief constructive feedback explaining why.\n\nItems:\n${JSON.stringify(sanitized)}`,
       system_instruction: 'You are a fair, supportive academic grader returning strict JSON.',
@@ -846,7 +991,7 @@ app.post('/api/ai/grade-short', async (req: Request, res: Response) => {
       },
     });
 
-    const parsed = parseSafeJson(interaction.output_text ?? '') as { results?: unknown[] };
+    const parsed = parseSafeJson(rawOutput) as { results?: unknown[] };
     const results = Array.isArray(parsed?.results) ? parsed.results : [];
     res.json({ results });
   } catch (error) {
@@ -899,7 +1044,7 @@ app.post('/api/ai/visual', async (req: Request, res: Response) => {
         'Create 5 to 8 clear algorithm execution steps from input (kind "start") through key operations/decisions (kind "step" / "decision") to output (kind "outcome").',
     };
 
-    const interaction = await ai.interactions.create({
+    const rawOutput = await createJsonTextWithFallback(ai, {
       model: AI_CONFIG.model,
       input: `Generate a structured "${diagramType}" diagram specification for the concept: "${concept}".
 ${typeGuidance[diagramType]}
@@ -961,7 +1106,7 @@ Include edges connecting existing node IDs.`,
       },
     });
 
-    const parsed = parseSafeJson(interaction.output_text ?? '');
+    const parsed = parseSafeJson(rawOutput);
     const validated = validateDiagramSpec(parsed, diagramType, concept);
     res.json(validated);
   } catch (error) {
@@ -1154,7 +1299,7 @@ app.post('/api/ai/extract-concepts', async (req: Request, res: Response) => {
       return;
     }
 
-    const interaction = await ai.interactions.create({
+    const rawOutput = await createJsonTextWithFallback(ai, {
       model: AI_CONFIG.model,
       input: `Extract a concise summary and every core concept taught in this section${batchInfo ? ` (${batchInfo})` : ''}.
 Do NOT omit important ideas, formulas, or definitions. Return strict JSON matching the schema.
@@ -1188,7 +1333,7 @@ ${textChunk}`,
       },
     });
 
-    const parsed = parseSafeJson(interaction.output_text ?? '');
+    const parsed = parseSafeJson(rawOutput);
     res.json(validateConceptDigest(parsed));
   } catch (error) {
     const mapped = formatErrorPayload(error);
@@ -1272,7 +1417,7 @@ Requirements:
 ${sourceText ? `\nSource material / extracted concepts across ${chunkCount} chunk(s):\n${sourceText}` : ''}`,
     });
 
-    const interaction = await ai.interactions.create({
+    const rawOutput = await createJsonTextWithFallback(ai, {
       model: AI_CONFIG.model,
       input,
       system_instruction:
@@ -1332,7 +1477,7 @@ ${sourceText ? `\nSource material / extracted concepts across ${chunkCount} chun
       },
     });
 
-    const parsed = parseSafeJson(interaction.output_text ?? '');
+    const parsed = parseSafeJson(rawOutput);
     const module = validateLessonModule(parsed, {
       sourceKind,
       sourceLabel: sourceLabel || topic || 'Study Material',

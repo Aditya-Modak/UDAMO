@@ -65,6 +65,7 @@ async function consumeSseStream(
   const decoder = new TextDecoder();
   let buffer = '';
   let fullText = '';
+  let sawDone = false;
 
   const processEventBlock = (block: string) => {
     const lines = block.split('\n');
@@ -90,6 +91,8 @@ async function consumeSseStream(
     if (eventName === 'delta' && typeof parsed.text === 'string') {
       fullText += parsed.text;
       onDelta(fullText);
+    } else if (eventName === 'done') {
+      sawDone = true;
     } else if (eventName === 'error') {
       throw new UdamoApiError({
         code: typeof parsed.code === 'string' ? parsed.code : 'STREAM_ERROR',
@@ -122,8 +125,10 @@ async function consumeSseStream(
 
   if (!fullText.trim()) {
     throw new UdamoApiError({
-      code: 'EMPTY_RESPONSE',
-      message: 'The model returned an empty response. Please try again.',
+      code: sawDone ? 'EMPTY_RESPONSE' : 'STREAM_INTERRUPTED',
+      message: sawDone
+        ? 'The model returned an empty response. Please try again.'
+        : 'The connection ended before a response arrived. Please try again.',
     });
   }
 
